@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AuraBach | Conversational AI & CV Bach Flower Advisor</title>
+    
+    <!-- Meta Descriptions for SEO -->
+    <meta name="description" content="AuraBach uses real-time computer vision expression tracking and AI natural language processing to understand your emotional state and recommend the perfect personalized Bach Flower remedies.">
+    <meta name="keywords" content="bach flower remedies, emotional healing, AI chatbot, face tracking mood, natural wellness, flower essences, mental wellness">
+    
+    <!-- Google Fonts: Inter & Outfit -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    
+    <!-- Core CSS Style Sheet -->
+    <link rel="stylesheet" href="css/style.css">
+    
+    <!-- Lucide Icons for Premium Dashboard Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- face-api.js with TensorFlow.js pre-bundled from jsDelivr CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/@vladmandic/face-api/dist/face-api.js"></script>
+</head>
+<body>
+    <!-- Ambient Animated Mesh Background Blobs -->
+    <div class="ambient-glows">
+        <div class="glow-blob blob-primary" id="blob-1"></div>
+        <div class="glow-blob blob-secondary" id="blob-2"></div>
+        <div class="glow-blob blob-tertiary" id="blob-3"></div>
+    </div>
+
+    <!-- Main Container -->
+    <div class="app-wrapper">
+        <!-- Top Bar Navigation -->
+        <header class="topbar-glass">
+            <div class="brand">
+                <div class="brand-logo">
+                    <i data-lucide="flower" class="spin-slow text-primary"></i>
+                </div>
+                <div class="brand-text">
+                    <h1>AuraBach</h1>
+                    <span>Conversational AI & CV Remedy Advisor</span>
+                </div>
+            </div>
+            
+            <div class="topbar-actions">
+                <div class="status-indicator-group">
+                    <div class="status-item" id="cv-status">
+                        <span class="status-dot dot-red"></span>
+                        <span>Camera Scanner: Offline</span>
+                    </div>
+                    <div class="status-item" id="ai-status">
+                        <span class="status-dot dot-gold"></span>
+                        <span>Local NLP Engine</span>
+                    </div>
+                </div>
+                <button class="btn-icon" id="btn-toggle-settings" title="Settings" aria-label="Open Settings">
+                    <i data-lucide="settings"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- Settings Modal/Panel (Glassmorphism overlay) -->
+        <div class="settings-drawer-overlay" id="settings-drawer">
+            <div class="settings-drawer-content glass-card">
+                <div class="settings-header">
+                    <h3><i data-lucide="sliders-horizontal"></i> AuraBach Settings</h3>
+                    <button class="btn-close" id="btn-close-settings">&times;</button>
+                </div>
+                <div class="settings-body">
+                    <div class="settings-group">
+                        <label for="input-api-key">Google Gemini API Key (Optional)</label>
+                        <p class="settings-hint">Unlock True AI Chatbot Mode for deep, natural conversation. Key is kept locally in your browser.</p>
+                        <div class="input-wrapper">
+                            <input type="password" id="input-api-key" placeholder="Enter AI_KEY_HERE..." autocomplete="off">
+                            <button class="btn-toggle-password" id="btn-toggle-api-key-visibility">
+                                <i data-lucide="eye"></i>
+                            </button>
+                        </div>
+                        <button class="btn-primary btn-sm" id="btn-save-api-key">Apply API Key</button>
+                    </div>
+
+                    <div class="settings-group">
+                        <label>Multi-Modal Weights</label>
+                        <p class="settings-hint">Configure recommendation balance between conversation text and facial analysis.</p>
+                        <div class="slider-item">
+                            <span>Text Sentiment: <b id="weight-text-val">60%</b></span>
+                            <input type="range" id="slider-weight-text" min="10" max="90" value="60">
+                        </div>
+                        <div class="slider-item">
+                            <span>Facial Expressions: <b id="weight-face-val">40%</b></span>
+                            <input type="range" id="slider-weight-face" min="10" max="90" value="40" disabled>
+                        </div>
+                    </div>
+
+                    <div class="settings-group">
+                        <label>Diagnostic Tools</label>
+                        <button class="btn-outline btn-sm" id="btn-mock-face">Mock Positive Face Cues</button>
+                        <button class="btn-outline btn-sm btn-danger-outline" id="btn-reset-session">Reset Session Data</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Main Dashboard Split Layout -->
+        <main class="dashboard-grid">
+            <!-- Left Panel: Webcam Scanner & Live Emotion Meters -->
+            <section class="grid-card glass-card panel-cv">
+                <div class="panel-header">
+                    <h2><i data-lucide="scan-eye" class="text-primary"></i> Face Expression Scanner</h2>
+                    <span class="badge" id="camera-badge">Inactive</span>
+                </div>
+                
+                <!-- Camera Viewport Container -->
+                <div class="webcam-viewport glass-card">
+                    <!-- Scanner overlay effects -->
+                    <div class="scanner-overlay" id="scanner-fx">
+                        <div class="scanline"></div>
+                        <div class="hud-corners">
+                            <div class="corner top-left"></div>
+                            <div class="corner top-right"></div>
+                            <div class="corner bottom-left"></div>
+                            <div class="corner bottom-right"></div>
+                        </div>
+                        <div class="hud-tracker" id="hud-face-box"></div>
+                        <div class="scan-message" id="scan-feedback">Camera access required</div>
+                    </div>
+
+                    <video id="webcam-feed" autoplay muted playsinline></video>
+                    <canvas id="webcam-overlay"></canvas>
+                    
+                    <!-- Preloading spinner for Face models -->
+                    <div class="loader-overlay" id="cv-models-loader">
+                        <div class="spinner"></div>
+                        <span>Initializing Face Scan Engine...</span>
+                        <small>Loading computer vision models from CDN</small>
+                    </div>
+                </div>
+
+                <!-- Camera Controls & Info -->
+                <div class="camera-controls">
+                    <button class="btn-primary" id="btn-toggle-camera">
+                        <i data-lucide="video"></i> Enable Webcam Scanner
+                    </button>
+                    <button class="btn-outline" id="btn-calibrate-camera" disabled>
+                        <i data-lucide="refresh-cw"></i> Calibrate Expressions
+                    </button>
+                </div>
+
+                <!-- Live Emotion Probability Meters -->
+                <div class="emotion-meters-section">
+                    <h3>Real-Time Facial Expression Metrics</h3>
+                    <div class="emotion-grid">
+                        <div class="emotion-bar-wrapper" data-emotion="happy">
+                            <div class="emotion-label">
+                                <span>😊 Joy / Happy</span>
+                                <span class="emotion-percent" id="pct-happy">0%</span>
+                            </div>
+                            <div class="bar-bg"><div class="bar-fill" id="fill-happy"></div></div>
+                        </div>
+                        <div class="emotion-bar-wrapper" data-emotion="sad">
+                            <div class="emotion-label">
+                                <span>😢 Sadness</span>
+                                <span class="emotion-percent" id="pct-sad">0%</span>
+                            </div>
+                            <div class="bar-bg"><div class="bar-fill" id="fill-sad"></div></div>
+                        </div>
+                        <div class="emotion-bar-wrapper" data-emotion="fearful">
+                            <div class="emotion-label">
+                                <span>😰 Fear / Anxiety</span>
+                                <span class="emotion-percent" id="pct-fearful">0%</span>
+                            </div>
+                            <div class="bar-bg"><div class="bar-fill" id="fill-fearful"></div></div>
+                        </div>
+                        <div class="emotion-bar-wrapper" data-emotion="angry">
+                            <div class="emotion-label">
+                                <span>😠 Anger / Tension</span>
+                                <span class="emotion-percent" id="pct-angry">0%</span>
+                            </div>
+                            <div class="bar-bg"><div class="bar-fill" id="fill-angry"></div></div>
+                        </div>
+                        <div class="emotion-bar-wrapper" data-emotion="surprised">
+                            <div class="emotion-label">
+                                <span>😲 Surprise / Shock</span>
+                                <span class="emotion-percent" id="pct-surprised">0%</span>
+                            </div>
+                            <div class="bar-bg"><div class="bar-fill" id="fill-surprised"></div></div>
+                        </div>
+                        <div class="emotion-bar-wrapper" data-emotion="neutral">
+                            <div class="emotion-label">
+                                <span>😐 Composed / Neutral</span>
+                                <span class="emotion-percent" id="pct-neutral">0%</span>
+                            </div>
+                            <div class="bar-bg"><div class="bar-fill" id="fill-neutral"></div></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Right Panel: Conversational AI Counselor -->
+            <section class="grid-card glass-card panel-chatbot">
+                <div class="panel-header">
+                    <h2><i data-lucide="message-square-heart" class="text-primary"></i> AuraBach Counselor</h2>
+                    <button class="btn-ghost" id="btn-clear-chat" title="Clear Chat history">
+                        <i data-lucide="trash-2"></i>
+                    </button>
+                </div>
+
+                <!-- Messages container -->
+                <div class="chat-container" id="chat-messages">
+                    <div class="message system-msg glass-card">
+                        <div class="msg-avatar">
+                            <i data-lucide="flower" class="text-primary spin-slow"></i>
+                        </div>
+                        <div class="msg-body">
+                            <p>Greetings, I am your AuraBach wellness advisor. I am here to help map your current emotional state to the ideal botanical remedies prepared by Dr. Edward Bach.</p>
+                            <p><b>How are you feeling today?</b> Feel free to share your thoughts, sleep difficulties, stresses, worries, or general life transitions. Speak naturally, and we will find the ideal blend to restore balance.</p>
+                            <small class="msg-meta">AuraBach Guide • Just now</small>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Input area form -->
+                <form class="chat-input-form" id="chat-form">
+                    <div class="chat-input-wrapper">
+                        <textarea id="chat-input-text" placeholder="Type naturally here... e.g., I'm feeling overwhelmed by responsibilities and my mind is racing at night, preventing sleep." rows="2" required></textarea>
+                    </div>
+                    <div class="chat-form-buttons">
+                        <button type="submit" class="btn-primary" id="btn-send-message">
+                            <i data-lucide="send"></i> Share
+                        </button>
+                        <button type="button" class="btn-accent glow-button" id="btn-generate-recommendations">
+                            <i data-lucide="sparkles"></i> Analyze & Recommend
+                        </button>
+                    </div>
+                </form>
+            </section>
+        </main>
+
+        <!-- Bottom Panel: Dynamic Multi-Modal Bach Flower Remedies Dashboard -->
+        <section class="results-section glass-card" id="results-dashboard">
+            <div class="panel-header">
+                <h2><i data-lucide="sparkles" class="text-accent spin-slow"></i> Personalized Remedy Matches</h2>
+                <button class="btn-outline btn-sm" id="btn-scroll-top"><i data-lucide="arrow-up"></i> Back to Conversation</button>
+            </div>
+
+            <!-- Mood Synthesis Banner -->
+            <div class="mood-synthesis-banner glass-card" id="mood-summary-box">
+                <div class="banner-icon-bg">
+                    <i data-lucide="brain-circuit" class="text-accent"></i>
+                </div>
+                <div class="banner-content">
+                    <h3>Multi-Modal Emotional Profile</h3>
+                    <p id="mood-synthesis-text">Engage in conversation and share your feelings to compile your custom Bach Flower profile. Combined camera inputs and conversation mapping will appear here.</p>
+                </div>
+            </div>
+
+            <!-- Dashboard Split: Match Lists & Custom Blend Bottle Mixer -->
+            <div class="results-grid">
+                <!-- Top Remedies Display -->
+                <div class="matches-list-container">
+                    <h3>Highly Resonance Bach Essences</h3>
+                    <p class="section-hint">Select a remedy to read its detailed profile and click "Add to Blend" to formulate your customized remedy bottle.</p>
+                    
+                    <div class="remedies-deck" id="remedies-deck-list">
+                        <!-- Loaded dynamically via remedies.js + app.js -->
+                        <div class="empty-state">
+                            <i data-lucide="heart-handshake" class="text-muted"></i>
+                            <p>Share your emotional state in the chat to discover matching flower remedies.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Custom Blend Mixer (Mockup Bottle & instructions) -->
+                <div class="blend-mixer-container glass-card">
+                    <div class="mixer-header">
+                        <h3><i data-lucide="glass-water" class="text-primary"></i> Your Personalized AuraBach Bottle</h3>
+                        <span class="badge badge-accent" id="bottle-remedy-count">0 / 7 Remedies</span>
+                    </div>
+
+                    <div class="mixer-layout">
+                        <!-- 3D-like liquid bottle mockup -->
+                        <div class="bottle-visual glass-card">
+                            <div class="bottle-dropper"></div>
+                            <div class="bottle-cap"></div>
+                            <div class="bottle-neck"></div>
+                            <div class="bottle-body">
+                                <div class="bottle-label">
+                                    <i data-lucide="flower" class="spin-slow text-primary"></i>
+                                    <h4>AuraBach Blend</h4>
+                                    <span id="bottle-date">Custom Mix</span>
+                                </div>
+                                <div class="bottle-liquid" id="liquid-level"></div>
+                                <div class="bottle-bubbles" id="liquid-bubbles"></div>
+                            </div>
+                        </div>
+
+                        <!-- Selected items checklist and instructions -->
+                        <div class="mixer-list-details">
+                            <div class="mixer-empty-state" id="mixer-empty">
+                                <p>Your custom remedy bottle is empty.</p>
+                                <p class="hint">Read the flower descriptions and click <b>+ Add to Blend</b> on up to 7 remedies to compose your emotional restorative essence bottle.</p>
+                            </div>
+                            
+                            <ul class="mixer-checklist" id="bottle-items-list">
+                                <!-- Loaded dynamically -->
+                            </ul>
+
+                            <div class="recipe-instructions glass-card" id="mixer-instructions" style="display: none;">
+                                <h4><i data-lucide="info" class="text-primary"></i> Administration Directions</h4>
+                                <p>Add 4 drops of your custom <b>AuraBach Blend</b> directly onto your tongue or dilute into a glass of water, 4 times daily, or as needed to restore emotional harmony.</p>
+                                <div class="mixer-actions">
+                                    <button class="btn-primary btn-sm" id="btn-export-blend">
+                                        <i data-lucide="download"></i> Save Recipe Card
+                                    </button>
+                                    <button class="btn-outline btn-sm" id="btn-clear-blend">
+                                        <i data-lucide="rotate-ccw"></i> Reset Bottle
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Footer -->
+        <footer class="app-footer">
+            <p>AuraBach is a modern wellness tool for emotional self-care and mental harmony. Bach remedies are complementary and do not substitute professional medical care.</p>
+            <p>&copy; 2026 AuraBach Lab. Powered by Computer Vision & agentic AI.</p>
+        </footer>
+    </div>
+
+    <!-- Core Script Inclusions -->
+    <script src="js/remedies.js"></script>
+    <script src="js/chatEngine.js"></script>
+    <script src="js/faceTracker.js"></script>
+    <script src="js/app.js"></script>
+</body>
+</html>
